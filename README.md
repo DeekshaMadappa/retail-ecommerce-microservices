@@ -57,7 +57,7 @@ Remaining stock should be 8. Reserving more than the available stock should retu
 - Services listen on localhost without authentication. Do not expose them publicly.
 - Inventory does not check whether a product exists in the product service yet.
 - Reservations do not have a request ID or release operation yet. Do not automatically retry them.
-- Unit tests cover service behavior using mocked repositories. Database concurrency still needs integration tests.
+- Unit tests cover service behavior using mocked repositories. Inventory integration tests use Testcontainers to start PostgreSQL and check concurrent reservations, duplicate initialization and failed reservations. Docker must be running for the Maven test suite.
 
 ## Next steps
 
