@@ -1,0 +1,84 @@
+package com.retail.inventory.service;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.web.server.ResponseStatusException;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+import java.util.UUID;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
+@Testcontainers
+class ReservationIntegrationTest {
+    @Container
+    static final PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16");
+
+    @DynamicPropertySource
+    static void databaseProperties(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", postgres::getJdbcUrl);
+        registry.add("spring.datasource.username", postgres::getUsername);
+        registry.add("spring.datasource.password", postgres::getPassword);
+    }
+
+    @Autowired ReservationService reservations;
+    @Autowired InventoryService inventory;
+    @Autowired JdbcTemplate jdbc;
+
+    @BeforeEach
+    void setup() {
+        jdbc.update("DELETE FROM inventory_reservation");
+        jdbc.update("DELETE FROM inventory");
+        inventory.initialize(1, 10);
+    }
+
+    @Test
+    void retryDoesNotDeductOrReleaseTwice() {
+        var id = UUID.randomUUID();
+        assertEquals(reservations.reserve(id, 1, 3), reservations.reserve(id, 1, 3));
+        assertEquals(7, inventory.get(1).quantity());
+        assertTrue(reservations.release(id).released());
+        assertTrue(reservations.release(id).released());
+        assertTrue(reservations.reserve(id, 1, 3).released());
+        assertEquals(10, inventory.get(1).quantity());
+    }
+
+    @Test
+    void changedQuantityConflicts() {
+        var id = UUID.randomUUID();
+        reservations.reserve(id, 1, 3);
+        var error = assertThrows(ResponseStatusException.class, () -> reservations.reserve(id, 1, 4));
+        assertEquals(409, error.getStatusCode().value());
+        assertEquals(7, inventory.get(1).quantity());
+    }
+
+    @Test
+    void failedReservationCanBeRetried() {
+        var id = UUID.randomUUID();
+        assertThrows(ResponseStatusException.class, () -> reservations.reserve(id, 1, 11));
+        assertEquals(10, inventory.get(1).quantity());
+        assertEquals(2, reservations.reserve(id, 1, 2).quantity());
+        assertEquals(8, inventory.get(1).quantity());
+    }
+
+    @Test
+    void concurrentRetriesDeductOnlyOnce() throws Exception {
+        var id = UUID.randomUUID();
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var first = executor.submit(() -> reservations.reserve(id, 1, 3));
+            var second = executor.submit(() -> reservations.reserve(id, 1, 3));
+            assertEquals(first.get(20, TimeUnit.SECONDS), second.get(20, TimeUnit.SECONDS));
+        }
+        assertEquals(7, inventory.get(1).quantity());
+    }
+}

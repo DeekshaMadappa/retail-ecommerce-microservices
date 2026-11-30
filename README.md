@@ -56,11 +56,23 @@ Remaining stock should be 8. Reserving more than the available stock should retu
 - Inventory checks and subtracts stock in one database update.
 - Services listen on localhost without authentication. Do not expose them publicly.
 - Inventory does not check whether a product exists in the product service yet.
-- Reservations do not have a request ID or release operation yet. Do not automatically retry them.
+- The original POST reserve endpoint is not safe to retry. Use the UUID-based reservation API for order workflows.
 - Unit tests cover service behavior using mocked repositories. Inventory integration tests use Testcontainers to start PostgreSQL and check concurrent reservations, duplicate initialization and failed reservations. Docker must be running for the Maven test suite.
+
+## Retry-safe reservations
+
+Generate a UUID once per reservation and reuse it on retries.
+
+```bash
+curl -X PUT http://localhost:8082/api/inventory/1/reservations/550e8400-e29b-41d4-a716-446655440000 \
+  -H 'Content-Type: application/json' -d '{"quantity":2}'
+curl -X PUT http://localhost:8082/api/inventory/reservations/550e8400-e29b-41d4-a716-446655440000/release
+```
+
+The same UUID and quantity will not deduct stock again. Reusing a UUID for different stock or quantity returns 409. Release restores stock once; a released UUID cannot reserve stock again. A failed reservation rolls back its database record.
 
 ## Next steps
 
-Order service, reservation release and idempotency, Kafka, Redis, authentication and monitoring.
+Order service using retry-safe reservations, Kafka, Redis, authentication and monitoring.
 
 This is an independent learning project.
