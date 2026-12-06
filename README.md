@@ -54,10 +54,10 @@ Remaining stock should be 8. Reserving more than the available stock should retu
 
 - Flyway creates the tables. Hibernate checks the schema.
 - Inventory checks and subtracts stock in one database update.
-- Services listen on localhost without authentication. Do not expose them publicly.
+- The examples use localhost. The services have no authentication; do not expose their ports publicly.
 - Inventory does not check whether a product exists in the product service yet.
 - The original POST reserve endpoint is not safe to retry. Use the UUID-based reservation API for order workflows.
-- Unit tests cover service behavior using mocked repositories. Inventory integration tests use Testcontainers to start PostgreSQL and check concurrent reservations, duplicate initialization and failed reservations. Docker must be running for the Maven test suite.
+- Unit tests cover service behavior using mocked repositories. Product controller tests check validation and conflict responses. Both services use Testcontainers with PostgreSQL for integration tests. Docker must be running for the Maven test suite.
 
 ## Retry-safe reservations
 
@@ -69,7 +69,19 @@ curl -X PUT http://localhost:8082/api/inventory/1/reservations/550e8400-e29b-41d
 curl -X PUT http://localhost:8082/api/inventory/reservations/550e8400-e29b-41d4-a716-446655440000/release
 ```
 
-The same UUID and quantity will not deduct stock again. Reusing a UUID for different stock or quantity returns 409. Release restores stock once; a released UUID cannot reserve stock again. A failed reservation rolls back its database record.
+The same UUID and quantity will not deduct stock again. Reusing a UUID for different stock or quantity returns 409. Release restores stock once; retrying a released UUID returns the existing released reservation without deducting stock again. A failed reservation rolls back its database record.
+
+## Run tests
+
+From the repository root, with Docker running:
+
+```bash
+mvn -pl product-service test
+mvn -pl inventory-service test
+mvn clean verify
+```
+
+Product integration tests cover persistence, duplicate SKUs, updates, SKU immutability and pagination. Inventory integration tests cover concurrent stock updates and retry-safe reservations. Testcontainers starts separate temporary databases, so the Compose databases are not needed for these tests. GitHub Actions runs `mvn --batch-mode clean verify` with Java 21 on pushes to feature branches and pull requests.
 
 ## Next steps
 
