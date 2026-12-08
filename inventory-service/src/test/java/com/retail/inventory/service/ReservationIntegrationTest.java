@@ -13,6 +13,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
@@ -81,4 +82,38 @@ class ReservationIntegrationTest {
         }
         assertEquals(7, inventory.get(1).quantity());
     }
+    @Test
+    void concurrentReleasesRestoreStockOnlyOnce() throws Exception {
+        var id = UUID.randomUUID();
+        reservations.reserve(id, 1, 3);
+        var start = new CountDownLatch(1);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var first = executor.submit(() -> {
+                start.await();
+                return reservations.release(id);
+            });
+            var second = executor.submit(() -> {
+                start.await();
+                return reservations.release(id);
+            });
+            start.countDown();
+            var released = first.get(20, TimeUnit.SECONDS);
+            assertTrue(released.released());
+            assertEquals(released, second.get(20, TimeUnit.SECONDS));
+        }
+        assertEquals(10, inventory.get(1).quantity());
+    }
+
+    @Test
+    void sameReservationIdCannotBeUsedForAnotherProduct() {
+        inventory.initialize(2, 10);
+        var id = UUID.randomUUID();
+        reservations.reserve(id, 1, 3);
+        var error = assertThrows(ResponseStatusException.class,
+            () -> reservations.reserve(id, 2, 3));
+        assertEquals(409, error.getStatusCode().value());
+        assertEquals(7, inventory.get(1).quantity());
+        assertEquals(10, inventory.get(2).quantity());
+    }
+
 }
