@@ -12,6 +12,7 @@ import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -70,6 +71,50 @@ class ReservationIntegrationTest {
         assertEquals(10, inventory.get(1).quantity());
         assertEquals(2, reservations.reserve(id, 1, 2).quantity());
         assertEquals(8, inventory.get(1).quantity());
+    }
+
+    @Test
+    void missingReservationReleaseDoesNotChangeStock() {
+        var id = UUID.randomUUID();
+        var error = assertThrows(ResponseStatusException.class, () -> reservations.release(id));
+        assertEquals(404, error.getStatusCode().value());
+        assertEquals(10, inventory.get(1).quantity());
+        assertEquals(0, jdbc.queryForObject(
+            "SELECT COUNT(*) FROM inventory_reservation", Integer.class));
+    }
+
+    @Test
+    void competingReservationsCannotOversellStock() throws Exception {
+        var firstId = UUID.randomUUID();
+        var secondId = UUID.randomUUID();
+        var start = new CountDownLatch(1);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var first = executor.submit(() -> {
+                start.await();
+                return reserveStatus(firstId);
+            });
+            var second = executor.submit(() -> {
+                start.await();
+                return reserveStatus(secondId);
+            });
+            start.countDown();
+            var statuses = List.of(
+                first.get(20, TimeUnit.SECONDS), second.get(20, TimeUnit.SECONDS));
+            assertTrue(statuses.contains(200));
+            assertTrue(statuses.contains(409));
+        }
+        assertEquals(3, inventory.get(1).quantity());
+        assertEquals(1, jdbc.queryForObject(
+            "SELECT COUNT(*) FROM inventory_reservation", Integer.class));
+    }
+
+    private int reserveStatus(UUID id) {
+        try {
+            reservations.reserve(id, 1, 7);
+            return 200;
+        } catch (ResponseStatusException error) {
+            return error.getStatusCode().value();
+        }
     }
 
     @Test
