@@ -1,6 +1,6 @@
 # Retail e-commerce
 
-A Java backend practice project for a small online store. It has two services: product and inventory. Each service has its own PostgreSQL database.
+A Java backend practice project for a small online store. It has product and inventory services and an order persistence foundation. Each service has its own PostgreSQL database.
 
 ## Stack
 
@@ -20,14 +20,15 @@ docker compose up -d --wait
 mvn clean verify
 ```
 
-In two separate terminals, load the .env variables as above and run one service per terminal:
+In separate terminals, load the .env variables as above and run one service per terminal:
 
 ```bash
 mvn -pl product-service spring-boot:run
 mvn -pl inventory-service spring-boot:run
+mvn -pl order-service spring-boot:run
 ```
 
-Product runs on port 8081 and inventory on 8082.
+Product runs on port 8081 and inventory on 8082. Order runs on 8083; it has no order REST endpoints yet.
 
 ## Try the APIs
 
@@ -78,6 +79,7 @@ From the repository root, with Docker running:
 ```bash
 mvn -pl product-service test
 mvn -pl inventory-service test
+mvn -pl order-service test
 mvn clean verify
 ```
 
@@ -85,6 +87,6 @@ Product integration tests cover persistence, duplicate SKUs, updates, SKU immuta
 
 ## Next steps
 
-Order service using retry-safe reservations, Kafka, Redis, authentication and monitoring.
+Order creation and retrieval using retry-safe reservations, Kafka, Redis, authentication and monitoring.
 
 This is an independent learning project.
