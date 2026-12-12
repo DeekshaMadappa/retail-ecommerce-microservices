@@ -5,6 +5,8 @@ import com.retail.order.entity.OrderStatus;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -32,6 +34,7 @@ class OrderRepositoryTest {
 
     @Autowired OrderRepository orders;
     @Autowired EntityManager entityManager;
+    @Autowired JdbcTemplate jdbc;
 
     @Test
     void persistsPendingOrder() {
@@ -43,6 +46,27 @@ class OrderRepositoryTest {
         assertEquals(42L, saved.getProductId());
         assertEquals(3, saved.getQuantity());
         assertEquals(OrderStatus.PENDING, saved.getStatus());
+    }
+
+    @Test
+    void databaseRejectsInvalidQuantity() {
+        assertThrows(DataIntegrityViolationException.class, () ->
+            jdbc.update("INSERT INTO customer_order (id, product_id, quantity, status) VALUES (?, ?, ?, ?)",
+                UUID.randomUUID(), 42L, 0, "PENDING"));
+    }
+
+    @Test
+    void databaseRejectsUnknownStatus() {
+        assertThrows(DataIntegrityViolationException.class, () ->
+            jdbc.update("INSERT INTO customer_order (id, product_id, quantity, status) VALUES (?, ?, ?, ?)",
+                UUID.randomUUID(), 42L, 3, "UNKNOWN"));
+    }
+
+    @Test
+    void databaseRejectsInvalidProductId() {
+        assertThrows(DataIntegrityViolationException.class, () ->
+            jdbc.update("INSERT INTO customer_order (id, product_id, quantity, status) VALUES (?, ?, ?, ?)",
+                UUID.randomUUID(), 0L, 3, "PENDING"));
     }
 
     @Test
