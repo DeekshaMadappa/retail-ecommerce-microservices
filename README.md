@@ -28,7 +28,7 @@ mvn -pl inventory-service spring-boot:run
 mvn -pl order-service spring-boot:run
 ```
 
-Product runs on port 8081 and inventory on 8082. Order runs on 8083; it has no order REST endpoints yet.
+Product runs on port 8081 and inventory on 8082. Order runs on port 8083. New orders are stored as PENDING; inventory is not reserved yet.
 
 ## Try the APIs
 
@@ -50,6 +50,17 @@ curl http://localhost:8082/api/inventory/1
 ```
 
 Remaining stock should be 8. Reserving more than the available stock should return HTTP 409.
+
+## Order API
+
+```bash
+curl -i -X POST http://localhost:8083/api/orders \
+  -H 'Content-Type: application/json' -d '{"productId":1,"quantity":2}'
+# Use the returned order ID in the next request.
+curl http://localhost:8083/api/orders/ORDER_ID
+```
+
+Creation returns HTTP 201 with a Location header. Invalid input returns 400 and an unknown order ID returns 404. Order creation is not retry-safe yet: repeating POST creates another pending order. Product existence and inventory availability are not checked yet.
 
 ## Notes
 
@@ -87,6 +98,6 @@ Product integration tests cover persistence, duplicate SKUs, updates, SKU immuta
 
 ## Next steps
 
-Order creation and retrieval using retry-safe reservations, Kafka, Redis, authentication and monitoring.
+Retry-safe order creation and inventory reservations, Kafka, Redis, authentication and monitoring.
 
 This is an independent learning project.
