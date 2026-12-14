@@ -45,6 +45,29 @@ class OrderControllerTest {
     }
 
     @Test
+    void rejectsMissingProductId() throws Exception {
+        mvc.perform(post("/api/orders").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"quantity\":3}"))
+            .andExpect(status().isBadRequest());
+        verifyNoInteractions(orders);
+    }
+
+    @Test
+    void rejectsMissingQuantity() throws Exception {
+        mvc.perform(post("/api/orders").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"productId\":42}"))
+            .andExpect(status().isBadRequest());
+        verifyNoInteractions(orders);
+    }
+
+    @Test
+    void rejectsMalformedOrderId() throws Exception {
+        mvc.perform(get("/api/orders/not-a-uuid"))
+            .andExpect(status().isBadRequest());
+        verifyNoInteractions(orders);
+    }
+
+    @Test
     void retrievesOrder() throws Exception {
         when(orders.get(ID)).thenReturn(new OrderResponse(ID, 42, 3, OrderStatus.PENDING));
         mvc.perform(get("/api/orders/{id}", ID))
