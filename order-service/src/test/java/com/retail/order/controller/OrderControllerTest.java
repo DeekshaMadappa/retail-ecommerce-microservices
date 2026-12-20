@@ -68,6 +68,22 @@ class OrderControllerTest {
     }
 
     @Test
+    void rejectsMalformedJson() throws Exception {
+        mvc.perform(post("/api/orders").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"productId\":42,"))
+            .andExpect(status().isBadRequest());
+        verifyNoInteractions(orders);
+    }
+
+    @Test
+    void rejectsUnsupportedContentType() throws Exception {
+        mvc.perform(post("/api/orders").contentType(MediaType.TEXT_PLAIN)
+                .content("productId=42&quantity=3"))
+            .andExpect(status().isUnsupportedMediaType());
+        verifyNoInteractions(orders);
+    }
+
+    @Test
     void retrievesOrder() throws Exception {
         when(orders.get(ID)).thenReturn(new OrderResponse(ID, 42, 3, OrderStatus.PENDING));
         mvc.perform(get("/api/orders/{id}", ID))
