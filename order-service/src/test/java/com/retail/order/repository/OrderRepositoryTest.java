@@ -64,6 +64,21 @@ class OrderRepositoryTest {
     }
 
     @Test
+    void duplicateInsertPreservesCancelledOrder() {
+        UUID id = UUID.randomUUID();
+        String insert = "INSERT INTO customer_order (id, product_id, quantity, status) "
+            + "VALUES (?, ?, ?, ?) ON CONFLICT (id) DO NOTHING";
+
+        assertEquals(1, jdbc.update(insert, id, 42L, 3, "CANCELLED"));
+        assertEquals(0, jdbc.update(insert, id, 42L, 3, "PENDING"));
+
+        CustomerOrder saved = orders.findById(id).orElseThrow();
+        assertEquals(OrderStatus.CANCELLED, saved.getStatus());
+        assertEquals(42L, saved.getProductId());
+        assertEquals(3, saved.getQuantity());
+    }
+
+    @Test
     void databaseRejectsInvalidQuantity() {
         assertThrows(DataIntegrityViolationException.class, () ->
             jdbc.update("INSERT INTO customer_order (id, product_id, quantity, status) VALUES (?, ?, ?, ?)",
